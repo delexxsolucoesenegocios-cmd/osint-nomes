@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OSINT · Busca de Nomes</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <style>
+    :root{
+      --bg:#0b0f1a; --card:#0f1422; --accent:#1677ff; --line:#163a69; --text:#e8f2ff; --muted:#9db9e2; --tag:#152241;
+    }
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:24px}
+    .wrap{max-width:980px;margin:0 auto}
+    h1{margin:0 0 6px;color:#cfe3ff}
+    .sub{color:#b4c6e0;margin:0 0 16px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:20px}
+    form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+    input[type=text]{flex:1;min-width:280px;padding:12px 14px;border-radius:12px;border:1px solid #1b3b6f;background:#0f1422;color:#f0f6ff}
+    button{padding:12px 16px;border-radius:12px;border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+    .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+    .group{border:1px solid var(--line);border-radius:12px;padding:12px;background:#0f1422}
+    .group h2{font-size:15px;margin:0 0 8px;color:#9dccff}
+    ul{list-style:none;margin:0;padding:0}
+    li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    li:last-child{border-bottom:0}
+    a{color:#9dc9ff;text-decoration:none}
+    a:hover{text-decoration:underline}
+    .footer{margin-top:10px;color:var(--muted);font-size:12px;text-align:center}
+    .tags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+    .tag{background:var(--tag);border:1px solid var(--line);padding:4px 8px;border-radius:999px;font-size:12px;color:#cfe3ff;cursor:pointer}
+    .hl{background:#13264d;padding:0 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>OSINT · Busca de Nomes</h1>
+      <p class="sub">Gera links de investigação (dorks) para <span class="hl">pessoas</span>. Funciona 100% no navegador (sem servidor).</p>
+
+      <form onsubmit="return gerar()">
+        <input type="text" id="nome" placeholder="Digite o nome completo (ex.: MARCOS VINICIUS MARINHO MONTEIRO)" />
+        <button type="submit">Gerar links</button>
+      </form>
+
+      <div class="tags" id="exemplos"></div>
+
+      <div class="row" id="results"></div>
+    </div>
+    <div class="footer">DELEXX · uso responsável (LGPD/leis vigentes)</div>
+  </div>
+
+<script>
+const presetsTribunais = [
+  ["JusBrasil","https://www.jusbrasil.com.br/busca?q=%Q%"],
+  ["TJ-SP (Google)","https://www.google.com/search?q=site:tjsp.jus.br+%22%Q%%22"],
+  ["TJ-PI (Google)","https://www.google.com/search?q=site:tjpi.jus.br+%22%Q%%22"],
+  ["TJ-RJ (Google)","https://www.google.com/search?q=site:tjrj.jus.br+%22%Q%%22"],
+  ["MPF (Google)","https://www.google.com/search?q=site:mpf.mp.br+%22%Q%%22"],
+  ["CNJ (Google)","https://www.google.com/search?q=site:cnj.jus.br+%22%Q%%22"],
+];
+
+const grupos = [
+  ["Motores", [
+    ["Google","https://www.google.com/search?q=%Q%"],
+    ["Bing","https://www.bing.com/search?q=%Q%"],
+    ["DuckDuckGo","https://duckduckgo.com/?q=%Q%"]
+  ]],
+  ["Redes sociais", [
+    ["Facebook","https://www.facebook.com/search/top?q=%Q%"],
+    ["Instagram","https://www.instagram.com/explore/search/keyword/?q=%Q%"],
+    ["X (Twitter)","https://x.com/search?q=%Q%&src=typed_query"],
+    ["LinkedIn (pessoas)","https://www.linkedin.com/search/results/people/?keywords=%Q%"],
+    ["YouTube","https://www.youtube.com/results?search_query=%Q%"]
+  ]],
+  ["Gov/Oficiais", [
+    ["Gov.br","https://www.google.com/search?q=site:gov.br+%22%Q%%22"],
+    ["Transparência (geral)","https://www.google.com/search?q=site:transparencia.*+%22%Q%%22"],
+    ["Diário Oficial (IN)","https://www.google.com/search?q=site:in.gov.br+%22%Q%%22"],
+    ...presetsTribunais
+  ]],
+  ["Documentos", [
+    ["PDF","https://www.google.com/search?q=filetype:pdf+%22%Q%%22"],
+    ["DOCX","https://www.google.com/search?q=filetype:docx+%22%Q%%22"],
+    ["XLSX","https://www.google.com/search?q=filetype:xlsx+%22%Q%%22"],
+    ["PPT","https://www.google.com/search?q=filetype:ppt+%22%Q%%22"]
+  ]],
+  ["Imagens & mídia", [
+    ["Google Imagens","https://www.google.com/search?tbm=isch&q=%Q%"],
+    ["Bing Imagens","https://www.bing.com/images/search?q=%Q%"]
+  ]]
+];
+
+const exemplos = [
+  "MARCOS VINICIUS MARINHO MONTEIRO",
+  "JOÃO CARLOS DA SILVA",
+  "MARIA APARECIDA SOUZA",
+  "CARLA FERNANDA OLIVEIRA"
+];
+
+function url(nome, tpl){
+  // %Q% será substituído por encodeURIComponent(nome), mantendo aspas quando houver "%Q%"
+  const enc = encodeURIComponent(nome);
+  return tpl.replaceAll("%Q%", enc);
+}
+
+function montar(nome){
+  const wrap = document.getElementById("results");
+  wrap.innerHTML = "";
+  const qShare = encodeURIComponent(nome);
+  history.replaceState({}, "", location.pathname + "?q=" + qShare);
+
+  grupos.forEach(([titulo, itens])=>{
+    const box = document.createElement("div");
+    box.className = "group";
+    const h2 = document.createElement("h2");
+    h2.textContent = titulo;
+    const ul = document.createElement("ul");
+    itens.forEach(([label, tpl])=>{
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.textContent = label;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.href = url(nome, tpl);
+      li.appendChild(a);
+      ul.appendChild(li);
+    });
+    box.appendChild(h2);
+    box.appendChild(ul);
+    wrap.appendChild(box);
+  });
+}
+
+function gerar(){
+  const nome = document.getElementById("nome").value.trim();
+  if(!nome){ alert("Digite um nome"); return false; }
+  montar(nome);
+  return false;
+}
+
+(function init(){
+  // atalhos clicáveis
+  const ex = document.getElementById("exemplos");
+  exemplos.forEach(n=>{
+    const span = document.createElement("span");
+    span.className = "tag";
+    span.textContent = n;
+    span.onclick = ()=>{ document.getElementById("nome").value = n; montar(n); };
+    ex.appendChild(span);
+  });
+  // suporte a URL compartilhável ?q=Nome+Sobrenome
+  const p = new URLSearchParams(location.search);
+  const q = p.get("q");
+  if(q){ document.getElementById("nome").value = decodeURIComponent(q); montar(decodeURIComponent(q)); }
+})();
+</script>
+</body>
+</html>
